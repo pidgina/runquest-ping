@@ -1,0 +1,44 @@
+name: External Healthcheck
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check RunQuest /api/health
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -u
+          URL="https://runquest.ru/api/health"
+          OK=0
+          BODY=""
+          CODE="000"
+          for attempt in 1 2; do
+            RESP=$(curl -sS --max-time 12 -w "\n%{http_code}" "$URL" || true)
+            CODE=$(printf '%s\n' "$RESP" | tail -n 1)
+            BODY=$(printf '%s\n' "$RESP" | sed '$d')
+            if [ "$CODE" = "200" ] && printf '%s' "$BODY" | grep -q '"status":"ok"' && printf '%s' "$BODY" | grep -q '"dbOk":true'; then
+              OK=1
+              break
+            fi
+            sleep 5
+          done
+
+          if [ "$OK" -ne 1 ]; then
+            MSG="🚨 EXTERNAL CHECK FAILED: https://runquest.ru/api/health
+HTTP: ${CODE}
+Body: ${BODY:-empty}"
+            curl -sf --max-time 15 \
+              --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
+              --data-urlencode "text=$MSG" \
+              "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" >/dev/null || true
+            exit 1
+          fi
+          echo "OK: HTTP $CODE $BODY"
