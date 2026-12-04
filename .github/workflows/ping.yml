@@ -32,9 +32,7 @@ jobs:
           done
 
           if [ "$OK" -ne 1 ]; then
-            MSG="🚨 EXTERNAL CHECK FAILED: https://runquest.ru/api/health
-HTTP: ${CODE}
-Body: ${BODY:-empty}"
+            MSG=$(printf '🚨 EXTERNAL CHECK FAILED: %s\nHTTP: %s\nBody: %s' "$URL" "$CODE" "${BODY:-empty}")
             curl -sf --max-time 15 \
               --data-urlencode "chat_id=$TELEGRAM_CHAT_ID" \
               --data-urlencode "text=$MSG" \
